@@ -14,6 +14,7 @@ try:
     script_callbacks.on_app_started(bridge.bind_entrypoints)
     bridge.install()
     from flux3_forge import presets
+    script_callbacks.on_after_component(presets.after_component)
     presets.register()
     script_callbacks.on_before_ui(presets.register)
 except (ImportError, AttributeError) as error:

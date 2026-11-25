@@ -46,6 +46,22 @@ class LifecycleTests(unittest.TestCase):
             self.assertIs(modules.processing.process_images,original)
             self.assertFalse(bridge._installed)
 
+    def test_selected_script_owns_run_and_captured_generation_is_routed(self):
+        modules = self.fixture()
+        runner = modules.scripts.ScriptRunner()
+        namespace = {"process_images": modules.processing.process_images}
+        exec("def run(p, label): return (label, process_images(p))", namespace)
+        runner.selectable_scripts = [types.SimpleNamespace(run=namespace["run"])]
+        type(runner).run = lambda runner, p, index, *args: runner.selectable_scripts[index-1].run(p, *args)
+        previous = namespace["process_images"]
+        with patch.dict(sys.modules, {"modules": modules}), patch.object(bridge, "_release"), patch.object(bridge, "register_checkpoint"), patch.object(bridge, "selected", return_value={}), patch.object(bridge, "generate", return_value="flux3"):
+            try:
+                self.assertTrue(bridge.install())
+                self.assertEqual(runner.run(object(), 1, "grid"), ("grid", "flux3"))
+                self.assertIs(namespace["process_images"], previous)
+            finally:
+                bridge.uninstall()
+
     def test_late_api_alias_keeps_native_chain_and_routes_flux3(self):
         modules = self.fixture()
         api = types.ModuleType("modules.api.api")

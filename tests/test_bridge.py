@@ -57,6 +57,15 @@ class BridgeTests(unittest.TestCase):
                 bridge._validate_processing(p)
 
     def test_batch_seed_progress_save_and_processed(self):
+        self.run_batch()
+
+    def test_skip_continues_with_next_seed(self):
+        self.run_batch("skipped")
+
+    def test_interrupt_stops_remaining_images(self):
+        self.run_batch("interrupted")
+
+    def run_batch(self, action=None):
         saved, calls, callback_indices = [], [], []
         state = types.SimpleNamespace(interrupted=False, skipped=False, job_count=0,
             sampling_steps=0, sampling_step=0, textinfo="", assign_current_image=lambda image: None,
@@ -82,9 +91,14 @@ class BridgeTests(unittest.TestCase):
         backend.memory_management = types.SimpleNamespace(unload_all_models=lambda: None)
         def generate(request, progress, cancelled):
             calls.append(request)
+            if action and len(calls) == 2:
+                setattr(state, action, True)
+                self.assertTrue(cancelled())
+                raise runtime_module.Cancelled()
             progress(1, request["steps"])
             return object(), {"route": "official"}
         p = P()
+        p.batch_size = 3 if action else 2
         p.extra_generation_params = {}
         p.scripts = types.SimpleNamespace(postprocess_image=lambda request, pp: callback_indices.append(pp.index))
         with patch.dict(sys.modules, {"modules": modules, "modules.scripts": scripts_module, "backend": backend}), \
@@ -92,11 +106,13 @@ class BridgeTests(unittest.TestCase):
              patch.object(runtime_module, "unload", lambda: None), \
              patch.object(bridge, "_setting", side_effect=lambda key, default=None: True if key.endswith("acknowledged") else default):
             result = bridge.generate(p, {"checkpoint_path": "model.safetensors", "model_dir": "pkg", "quantization": "bf16"})
-        self.assertEqual([item["seed"] for item in calls], [7, 8])
-        self.assertEqual(len(saved), 2)
-        self.assertEqual(len(result.images), 2)
+        expected_indices = {"skipped": [0, 2], "interrupted": [0], None: [0, 1]}[action]
+        self.assertEqual([item["seed"] for item in calls], [7, 8, 9] if action == "skipped" else [7, 8])
+        self.assertEqual(result.kwargs["all_seeds"], [7 + index for index in expected_indices])
+        self.assertEqual(len(saved), len(expected_indices))
+        self.assertEqual(len(result.images), len(expected_indices))
         self.assertEqual(result.seed, 7)
-        self.assertEqual(callback_indices, [0, 1])
+        self.assertEqual(callback_indices, expected_indices)
 
 
 if __name__ == "__main__":

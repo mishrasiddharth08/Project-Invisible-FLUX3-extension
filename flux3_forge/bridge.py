@@ -128,6 +128,36 @@ def install():
         def wrapped_run(runner, p, *args, **kwargs):
             asset = selected(p) if _installed else None
             if asset is not None:
+                if args and args[0]:
+                    script_index = args[0] - 1
+                    if not 0 <= script_index < len(runner.selectable_scripts):
+                        raise ValueError('The selected Forge script is unavailable.')
+                    script = runner.selectable_scripts[script_index]
+                    namespace = getattr(getattr(script, "run", None), "__globals__", {})
+                    # Built-in scripts such as XYZ import process_images before our bridge.
+                    with _lock:
+                        previous = namespace.get("process_images")
+                        captured = previous is process or (
+                            callable(previous)
+                            and getattr(inspect.unwrap(previous), "__module__", "") == "modules.processing"
+                            and getattr(inspect.unwrap(previous), "__name__", "") == "process_images"
+                        )
+                        def route(request, *values, **options):
+                            target = selected(request)
+                            if target is not None:
+                                return generate(request, target)
+                            _release()
+                            return previous(request, *values, **options)
+                        if captured:
+                            namespace["process_images"] = route
+                        try:
+                            result = run(runner, p, *args, **kwargs)
+                        finally:
+                            if captured and namespace.get("process_images") is route:
+                                namespace["process_images"] = previous
+                    if result is None:
+                        raise ValueError("The selected Forge script returned no FLUX.3 result.")
+                    return result
                 return generate(p, asset)
             _release()
             return run(runner, p, *args, **kwargs)
@@ -351,11 +381,15 @@ def generate(p, asset):
             p.sampler_name = "FLUX.3 official flow-map"
 
             def cancelled():
-                return bool(shared.state.interrupted or shared.state.skipped)
+                return bool(shared.state.interrupted or shared.state.skipped or getattr(shared.state, 'stopping_generation', False))
 
             for index in range(count):
-                if cancelled():
+                if shared.state.interrupted or getattr(shared.state, "stopping_generation", False):
                     break
+                if shared.state.skipped:
+                    shared.state.skipped = False
+                    shared.state.nextjob()
+                    continue
                 prompt, adapters = prepared[index]
                 seed = seed_values[index]
 
@@ -370,7 +404,14 @@ def generate(p, asset):
                            "seed": seed, "images": refs, "adapters": adapters}
                 request["attention_backend"] = str(_setting("flux3_attention_backend", "auto"))
                 request["spectrum"] = bool(_setting("flux3_spectrum", False))
-                image, metadata = runtime.generate(request, progress, cancelled)
+                try:
+                    image, metadata = runtime.generate(request, progress, cancelled)
+                except getattr(runtime, 'Cancelled', InterruptedError):
+                    if shared.state.interrupted or getattr(shared.state, 'stopping_generation', False) or not shared.state.skipped:
+                        raise
+                    shared.state.skipped = False
+                    shared.state.nextjob()
+                    continue
                 runner = getattr(p, "scripts", None)
                 if runner is not None and hasattr(runner, "postprocess_image"):
                     from modules.scripts import PostprocessImageArgs

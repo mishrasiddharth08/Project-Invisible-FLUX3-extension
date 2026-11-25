@@ -3,6 +3,31 @@ from enum import Enum
 
 NAME = 'flux3'
 
+def menu_update():
+    """Refresh the existing Gradio menu without changing the selected preset."""
+    register()
+    return current_choices()
+
+def current_choices():
+    import gradio as gr
+    from modules import shared
+    from modules_forge import presets
+    choices = [name for name in presets.PresetArch.choices()
+               if name not in shared.cmd_opts.disable_preset]
+    if shared.cmd_opts.sort_preset:
+        choices.sort()
+    return gr.update(choices=choices)
+
+def after_component(component, **kwargs):
+    if getattr(component, 'elem_id', None) != 'forge_ui_preset':
+        return
+    from modules_forge import main_entry
+    from gradio.context import Context
+    if getattr(main_entry, '_CALLBACK_SET', False):
+        return
+    main_entry.on_refresh_checkpoint(menu_update, outputs=[component])
+    Context.root_block.load(fn=current_choices, outputs=[component], queue=False, show_progress=False)
+
 def _member(enum_cls: type[Enum]):
     if NAME in enum_cls.__members__: return enum_cls[NAME]
     member = object.__new__(enum_cls)

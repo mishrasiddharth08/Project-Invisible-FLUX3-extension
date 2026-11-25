@@ -157,6 +157,16 @@ class RuntimeModel:
         notify = progress if callable(progress) else lambda step, total: None
         notify(0, steps)
 
+        attention_mode = request.get("attention_backend", "auto")
+        if attention_mode not in ("auto", "forge", "torch"):
+            raise ValueError("attention_backend must be auto, forge, or torch")
+        native_attention = sys.modules.get("backend.attention") if attention_mode != "torch" else None
+        self.dit._forge_attention = getattr(native_attention, "attention_function", None)
+        native_vae = getattr(native_attention, "attention_function_vae", None)
+        for module in self.pipeline.autoencoder.modules():
+            if module.__class__.__name__ == "AttnBlock":
+                module._forge_attention = native_vae
+        attention_used = getattr(self.dit._forge_attention, "__name__", "torch-sdpa")
         cond = self._encode_references(images, cancelled)
         text = self._encode_prompt(prompt, cancelled)
         _cancel(cancelled)
@@ -172,16 +182,6 @@ class RuntimeModel:
         if len(adapter_specs) > 8:
             raise ValueError("at most 8 stacked adapters are supported")
         dit = self.dit
-        attention_mode = request.get("attention_backend", "auto")
-        if attention_mode not in ("auto", "forge", "torch"):
-            raise ValueError("attention_backend must be auto, forge, or torch")
-        native_attention = sys.modules.get("backend.attention") if attention_mode != "torch" else None
-        dit._forge_attention = getattr(native_attention, "attention_function", None)
-        native_vae = getattr(native_attention, "attention_function_vae", None)
-        for module in self.pipeline.autoencoder.modules():
-            if module.__class__.__name__ == "AttnBlock":
-                module._forge_attention = native_vae
-        attention_used = getattr(dit._forge_attention, "__name__", "torch-sdpa")
         spectrum_config = SpectrumConfig.from_request(request.get("spectrum"))
         spectrum = SpectrumState(spectrum_config) if spectrum_config.enabled else None
         spectrum_stats = {}
