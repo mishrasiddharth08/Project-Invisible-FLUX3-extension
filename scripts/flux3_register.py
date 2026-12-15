@@ -14,9 +14,13 @@ try:
     script_callbacks.on_app_started(bridge.bind_entrypoints)
     bridge.install()
     from flux3_forge import presets
-    script_callbacks.on_after_component(presets.after_component)
-    presets.register()
-    script_callbacks.on_before_ui(presets.register)
+    from modules_forge import presets as host_presets
+    if hasattr(host_presets, "register_arch"):
+        script_callbacks.on_ui_settings(presets.register)
+    else:
+        script_callbacks.on_after_component(presets.after_component)
+        presets.register()
+        script_callbacks.on_before_ui(presets.register)
 except (ImportError, AttributeError) as error:
     print(f"[Invisible-FLUX3] Forge UI unavailable: {error}")
 

@@ -46,6 +46,16 @@ def register():
     # Never invent a checkpoint or select a missing/unvalidated package.
     checkpoint = bridge.register_checkpoint()
     if checkpoint is None: return False
+    if hasattr(presets, "register_arch"):
+        if NAME not in presets.PresetArch.choices():
+            profile = dict(sampler="Euler", scheduler="Automatic", step=16,
+                           cfg=1.0, width=1024, height=1024)
+            presets.register_arch(NAME, dict(name=NAME, arch=NAME, t2i=profile, hr=profile, i2i=profile))
+        models = shared.opts.data.setdefault("forge_preset_models", {}).setdefault(NAME, {})
+        if models.get("checkpoint") not in (*checkpoint.ids, checkpoint.name, checkpoint.title, checkpoint.filename):
+            models["checkpoint"] = checkpoint.name
+        models["modules"] = []
+        return True
     arch = _member(presets.PresetArch)
     presets.SAMPLERS[arch] = 'Euler'; presets.SCHEDULERS[arch] = 'Automatic'
     presets.STEPS[arch] = 16; presets.CFG[arch] = 1.0
