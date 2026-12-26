@@ -25,6 +25,12 @@ class PresetDiscoveryTests(unittest.TestCase):
   return native,opts
  def test_real_native_enum_choices_and_options_add_distinct_flux3(self):
   native,opts=self.setup();self.assertNotIn('flux3',native.PresetArch.choices());self.assertTrue(integration.register());self.assertIn('flux3',native.PresetArch.choices())
+  if hasattr(native,'register_arch'):
+   self.assertEqual(opts.data['forge_preset_models']['flux3']['checkpoint'],'FLUX 3 Image Klein (FP8)')
+   self.assertEqual(opts.data['forge_preset_models']['flux3']['modules'],[])
+   self.assertEqual(native._registered_presets['flux3']['t2i']['step'],16)
+   self.assertEqual(native._registered_presets['flux3']['i2i']['cfg'],1.0)
+   return
   self.assertEqual(opts.data['forge_checkpoint_flux3'],'FLUX 3 Image Klein (FP8)');self.assertEqual(opts.data['forge_additional_modules_flux3'],[])
   self.assertEqual(opts.data_labels['flux3_t2i_step'].default,16);self.assertEqual(opts.data_labels['flux3_i2i_cfg'].default,1.0)
  def test_current_selection_and_legacy_flux_are_untouched(self):
@@ -33,10 +39,28 @@ class PresetDiscoveryTests(unittest.TestCase):
  def test_missing_package_does_not_advertise_fake_checkpoint_or_preset(self):
   native,opts=self.setup(False);before=opts.data.copy();self.assertFalse(integration.register());self.assertEqual(opts.data,before);self.assertNotIn('flux3',native.PresetArch.choices())
  def test_repeated_registration_is_idempotent_and_keeps_user_defaults(self):
-  native,opts=self.setup();integration.register();arch=native.PresetArch.flux3;info=opts.data_labels['flux3_t2i_step'];opts.data['flux3_t2i_step']=24;integration.register()
+  native,opts=self.setup();integration.register()
+  if hasattr(native,'register_arch'):
+   original=native._registered_presets['flux3']
+   opts.data['flux3_t2i_step']=24
+   self.assertTrue(integration.register())
+   self.assertEqual(native.PresetArch.choices().count('flux3'),1)
+   self.assertIs(native._registered_presets['flux3'],original)
+   self.assertEqual(opts.data['flux3_t2i_step'],24)
+   return
+  arch=native.PresetArch.flux3;info=opts.data_labels['flux3_t2i_step'];opts.data['flux3_t2i_step']=24;integration.register()
   self.assertIs(native.PresetArch.flux3,arch);self.assertEqual(native.PresetArch.choices().count('flux3'),1);self.assertIs(opts.data_labels['flux3_t2i_step'],info);self.assertEqual(opts.data['flux3_t2i_step'],24)
  def test_stale_foreign_saved_preset_uses_validated_package(self):
-  native,opts=self.setup();opts.data['forge_checkpoint_flux3']='oldFLUX2';opts.data['forge_additional_modules_flux3']=['foreignTE'];integration.register()
+  native,opts=self.setup();opts.data['forge_checkpoint_flux3']='oldFLUX2';opts.data['forge_additional_modules_flux3']=['foreignTE']
+  if hasattr(native,'register_arch'):
+   opts.data['forge_preset_models']={'flux3':{'checkpoint':'oldFLUX2','modules':['foreignTE']}}
+  integration.register()
+  if hasattr(native,'register_arch'):
+   self.assertEqual(opts.data['forge_preset_models']['flux3']['checkpoint'],'FLUX 3 Image Klein (FP8)')
+   self.assertEqual(opts.data['forge_preset_models']['flux3']['modules'],[])
+   self.assertEqual(native._registered_presets['flux3']['t2i']['step'],16)
+   self.assertEqual(native._registered_presets['flux3']['i2i']['cfg'],1.0)
+   return
   self.assertEqual(opts.data['forge_checkpoint_flux3'],'FLUX 3 Image Klein (FP8)');self.assertEqual(opts.data['forge_additional_modules_flux3'],[])
  def test_existing_menu_gets_new_choices_without_selecting_flux3(self):
   native,opts=self.setup();before=opts.data['forge_preset'];update=integration.menu_update()
