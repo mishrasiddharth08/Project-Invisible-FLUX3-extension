@@ -37,7 +37,7 @@
     "tests/test_format_guards.py": "f28cdfbb5e4750d06f76fb383b876258961afd02d8bebff320bc657e57b9d412",
     "tests/test_gpu_kernels.py": "b067d3c840109736ceb0e4d3d7ccac02eeb4cfd4276f3ca4bd1e581ef80cdfd5",
     "tests/test_memory.py": "250fec75746f1b8779e98340ea4d9e58023688bedda647c956c6673293f56681",
-    "tests/test_preset_discovery.py": "92d737c1fffa7e65593e45d636ce642a3a1242beaa9a2095d23ee8c80a94f3d5",
+    "tests/test_preset_discovery.py": "5c450eaabb3a191d2b799969bedebfe1f45d1bf04d5bb3f2b5e64dc380d4a985",
     "tests/test_profile_boundaries.py": "dba98577d1789bcea3522b7077fac6d438d7f65a1985ed83a9ffda50f2e14cfc",
     "tests/test_protection.py": "417ecaaa841571e8382d17f460de45a0fbafdd201d8f344eb599674be655273e",
     "tests/test_protection_bridge.py": "0fdfe8fbd1bfd20927794c5ad20fbca345bc44720babe8ebe1779d45cdffd402",
